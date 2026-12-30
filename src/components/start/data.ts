@@ -6,7 +6,7 @@ export type ChatMessage = { role: "user" | "assistant"; content: string };
 export const STEPS = [
   { key: "you", label: "About you" },
   { key: "business", label: "Your business" },
-  { key: "links", label: "Links" },
+  { key: "links", label: "Files and links" },
   { key: "interview", label: "Interview" },
 ] as const;
 

@@ -34,7 +34,11 @@ address until it has them.
 
 | Variable | Used by | Notes |
 | --- | --- | --- |
-| `GOOGLE_CLOUD_PROJECT` | `/api/chat` | Vertex AI via ADC — no key. Preferred. |
+| `GOOGLE_CLOUD_PROJECT` | storage, agent | Vertex AI and Cloud Storage. No key. Preferred. |
+| `GCP_PROJECT_NUMBER` | storage, agent | With the next three, signs in to Google from Vercel without a key |
+| `GCP_SERVICE_ACCOUNT_EMAIL` | storage, agent | The account the site acts as |
+| `GCP_WORKLOAD_IDENTITY_POOL_ID` | storage, agent | |
+| `GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID` | storage, agent | |
 | `GOOGLE_CLOUD_LOCATION` | `/api/chat` | Defaults to `global` |
 | `GEMINI_MODEL` | `/api/chat` | Defaults to `gemini-3.7-flash` |
 | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | `/api/chat` | Gemini Developer API, if key auth is available |
@@ -55,7 +59,8 @@ Anthropic key.
 with Application Default Credentials**: set `GOOGLE_CLOUD_PROJECT`, supply no
 key, and the SDK authenticates through `google-auth-library` — the metadata
 server in GCP, `GOOGLE_APPLICATION_CREDENTIALS`, or a local
-`gcloud auth application-default login`. `.env.local` is already set up for
+`gcloud auth application-default login`. On Vercel, set the four `GCP_*` variables
+and the site signs in with Vercel's own identity (`src/lib/google.ts`). `.env.local` is already set up for
 this; it is gitignored.
 
 Model availability was probed directly against the project rather than assumed:
@@ -92,7 +97,25 @@ is a document, the only queries are "list" and "read one", and the whole archive
 can be downloaded or handed to Saga without an export step. Firestore would have
 forced a permanent choice of database mode and region for no benefit here.
 
-The bucket holds names, emails and business plans, so it has uniform
+### Uploaded files
+
+The browser sends each file straight to the bucket through a one-off resumable
+upload address, because Vercel refuses request bodies over 4.5 MB. Files are kept
+at `uploads/{sessionId}/{fileId}`. `/api/files/complete` then checks the real size
+and content, adds the file to the session, and has the agent read it once and write
+notes. The interview uses the notes. A file the agent can't read is still kept.
+
+The types and limits are in `src/lib/intake-files.ts`. Files are not scanned for
+viruses. To delete someone's data, delete `sessions/{id}.json` and everything
+under `uploads/{id}/`.
+
+### Coming back later
+
+The browser keeps the unsent form, then the session id, in `localStorage` for
+seven days (`src/components/start/saved.ts`). The id is all it takes to read and
+continue that conversation, so it is never put in a URL.
+
+The bucket holds names, emails, business plans and uploaded files, so it has uniform
 bucket-level access with **public access prevention enforced**.
 
 `/admin` is the dashboard — passcode in, then the session list, and a transcript

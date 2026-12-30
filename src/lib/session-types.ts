@@ -6,6 +6,17 @@ export type StoredMessage = {
   at: string;
 };
 
+/** An uploaded file. The file itself is in the bucket, under the session's id. */
+export type StoredFile = {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  at: string;
+  /** What Kyndred took from it. Null when it couldn't be read. */
+  notes: string | null;
+};
+
 export type Session = {
   id: string;
   createdAt: string;
@@ -16,7 +27,10 @@ export type Session = {
   company: string;
   oneLiner: string;
   context: Record<string, unknown>;
+  /** File names only, from before uploads worked. */
   documents: string[];
+  /** Missing on sessions from before uploads worked. */
+  files?: StoredFile[];
   links: string[];
   messages: StoredMessage[];
 };

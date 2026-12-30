@@ -63,6 +63,7 @@ export async function POST(request: Request) {
       oneLiner: text(body?.oneLiner),
       context,
       documents: [],
+      files: [],
       links,
     });
     after(() => alertTeam(session));

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Building2, Link2, Rocket, X } from "lucide-react";
+import { Building2, Link2, Rocket, Upload, X } from "lucide-react";
 import {
   EXISTING_GREETING,
   STARTUP_GREETING,
@@ -11,7 +11,10 @@ import {
   type StepKey,
   type Track,
 } from "./data";
+import { FILE_TYPES, fileProblem, MAX_FILES } from "@/lib/intake-files";
 import { CONTACT_EMAIL } from "@/lib/site";
+import { keep } from "./saved";
+import { removeUpload, uploadFile, type PickedFile } from "./upload";
 import {
   Bubble,
   ChoiceCard,
@@ -56,8 +59,24 @@ export type IntakeResult = {
   links: string[];
 };
 
+/** Everything needed to put the form back after a refresh. Files can't be. */
+export type Draft = {
+  stage: Stage;
+  track: Track | null;
+  messages: ChatMessage[];
+  name: string;
+  email: string;
+  company: string;
+  oneLiner: string;
+  context: BusinessContext;
+  linkDraft: string;
+  links: string[];
+  /** Set when the answers are saved but files are still to come. */
+  savedId: string | null;
+};
+
 const LINKS_PROMPT =
-  "Add any links you'd like the team to see, such as your website or LinkedIn. We can't take files here yet. You can bring them to the live discussion.";
+  "Add any files or links you'd like the team to see, such as a pitch deck, financials or your website. Kyndred reads your files before the interview, but can't open links.";
 
 /** Which of the visible steps each form stage belongs to. */
 const STAGE_STEP: Record<Stage, StepKey> = {
@@ -72,35 +91,79 @@ const STAGE_STEP: Record<Stage, StepKey> = {
 };
 
 export function GetStarted({
+  initial,
   onStep,
-  onComplete,
+  onSave,
+  onBegin,
+  onStartOver,
 }: {
+  /** Where this person left off, if they have been here before. */
+  initial: Draft | null;
   onStep: (step: StepKey) => void;
-  /** Resolves to false when the answers could not be saved. */
-  onComplete: (result: IntakeResult) => Promise<boolean>;
+  /** Resolves to the session id, or null when the answers weren't saved. */
+  onSave: (result: IntakeResult) => Promise<string | null>;
+  onBegin: (sessionId: string) => void;
+  onStartOver: () => void;
 }) {
-  const [stage, setStage] = useState<Stage>("track");
-  const [track, setTrack] = useState<Track | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([TRACK_PROMPT]);
+  const [stage, setStage] = useState<Stage>(initial?.stage ?? "track");
+  const [track, setTrack] = useState<Track | null>(initial?.track ?? null);
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    initial?.messages ?? [TRACK_PROMPT],
+  );
   const [error, setError] = useState<string | null>(null);
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [company, setCompany] = useState("");
-  const [oneLiner, setOneLiner] = useState("");
-  const [context, setContext] = useState<BusinessContext>({ tech_stack: {} });
-  const [linkDraft, setLinkDraft] = useState("");
-  const [links, setLinks] = useState<string[]>([]);
+  const [name, setName] = useState(initial?.name ?? "");
+  const [email, setEmail] = useState(initial?.email ?? "");
+  const [company, setCompany] = useState(initial?.company ?? "");
+  const [oneLiner, setOneLiner] = useState(initial?.oneLiner ?? "");
+  const [context, setContext] = useState<BusinessContext>(
+    initial?.context ?? { tech_stack: {} },
+  );
+  const [linkDraft, setLinkDraft] = useState(initial?.linkDraft ?? "");
+  const [links, setLinks] = useState<string[]>(initial?.links ?? []);
+  const [files, setFiles] = useState<PickedFile[]>([]);
+  const [savedId, setSavedId] = useState(initial?.savedId ?? null);
   const [saving, setSaving] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (stage === "track") return;
+    keep({
+      draft: {
+        stage,
+        track,
+        messages,
+        name,
+        email,
+        company,
+        oneLiner,
+        context,
+        linkDraft,
+        links,
+        savedId,
+      },
+    });
+  }, [
+    stage,
+    track,
+    messages,
+    name,
+    email,
+    company,
+    oneLiner,
+    context,
+    linkDraft,
+    links,
+    savedId,
+  ]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({
       top: scrollRef.current.scrollHeight,
       behavior: "smooth",
     });
-  }, [messages, stage, links, error]);
+  }, [messages, stage, links, files.length, error]);
 
   useEffect(() => {
     onStep(STAGE_STEP[stage]);
@@ -143,7 +206,7 @@ export function GetStarted({
       track === "existing"
         ? `Good to meet you, ${n.split(" ")[0]}. What's the business called, and how would you describe what it does in one line?`
         : `Good to meet you, ${n.split(" ")[0]}. What's the company called, and how would you describe it in one line?`,
-      "company"
+      "company",
     );
   }
 
@@ -158,7 +221,7 @@ export function GetStarted({
       say(
         `${c}: ${o}`,
         "How long has the business been running, how many people work there, what is the annual revenue, and is it profitable?",
-        "operations"
+        "operations",
       );
     }
   }
@@ -173,7 +236,7 @@ export function GetStarted({
     say(
       `${context.years_operating} yrs · ${context.employees} people · ${context.annual_revenue} revenue · ${context.profitability || "profitability not given"}`,
       "Who is your ideal customer, how do you price, and what is a typical contract worth in a year?",
-      "commercial"
+      "commercial",
     );
   }
 
@@ -183,7 +246,7 @@ export function GetStarted({
     say(
       `Customer: ${context.icp} · Pricing: ${context.pricing_model}${context.acv ? ` · ${context.acv} a year` : ""}`,
       "Which tools do you use today? List the actual names. Skip any that don't apply.",
-      "stack"
+      "stack",
     );
   }
 
@@ -201,7 +264,7 @@ export function GetStarted({
     say(
       summary || "No tools listed.",
       "Now tell us where the problems are and what you'd like to change.",
-      "challenges"
+      "challenges",
     );
   }
 
@@ -211,7 +274,7 @@ export function GetStarted({
     say(
       `${context.challenges}\n\nGoal: ${context.goals}`,
       LINKS_PROMPT,
-      "links"
+      "links",
     );
   }
 
@@ -235,6 +298,60 @@ export function GetStarted({
     setError(null);
   }
 
+  function addFiles(chosen: File[]) {
+    if (saving) return;
+    const problems = chosen
+      .map((f) => fileProblem(f.name, f.size))
+      .filter((p) => p !== null);
+    const good = chosen.filter((f) => !fileProblem(f.name, f.size));
+    const room = MAX_FILES - files.length;
+    if (good.length > room)
+      problems.push(`You can add up to ${MAX_FILES} files.`);
+    setFiles((prev) => [
+      ...prev,
+      ...good.slice(0, room).map((file) => ({
+        key: crypto.randomUUID(),
+        file,
+        state: "ready" as const,
+      })),
+    ]);
+    setError(problems.join(" ") || null);
+  }
+
+  async function dropFile(picked: PickedFile) {
+    setError(null);
+    if (savedId && picked.fileId) {
+      setSaving(true);
+      try {
+        await removeUpload(savedId, picked.fileId);
+      } catch (e) {
+        return setError((e as Error).message);
+      } finally {
+        setSaving(false);
+      }
+    }
+    setFiles((prev) => prev.filter((f) => f.key !== picked.key));
+  }
+
+  /** Sends each file in turn. Returns the reasons for any that failed. */
+  async function sendFiles(sessionId: string): Promise<string[]> {
+    const failures: string[] = [];
+    for (const picked of files) {
+      if (picked.state === "done") continue;
+      const change = (patch: Partial<PickedFile>) =>
+        setFiles((prev) =>
+          prev.map((f) => (f.key === picked.key ? { ...f, ...patch } : f)),
+        );
+      try {
+        await uploadFile(sessionId, picked, change);
+      } catch (e) {
+        change({ state: "failed" });
+        failures.push(`${picked.file.name}: ${(e as Error).message}`);
+      }
+    }
+    return failures;
+  }
+
   async function finish() {
     if (saving) return;
     // A link that was typed but not added still counts.
@@ -244,22 +361,31 @@ export function GetStarted({
 
     setSaving(true);
     setError(null);
-    const saved = await onComplete({
-      track: track ?? "startup",
-      name: name.trim(),
-      email: email.trim(),
-      company: company.trim(),
-      oneLiner: oneLiner.trim(),
-      context,
-      links: typed ? [...links, typed] : links,
-    });
-    // When it worked, the interview has already replaced this form.
-    if (!saved) {
+    // Saved once. A second try after a failed file goes straight to the files.
+    const id =
+      savedId ??
+      (await onSave({
+        track: track ?? "startup",
+        name: name.trim(),
+        email: email.trim(),
+        company: company.trim(),
+        oneLiner: oneLiner.trim(),
+        context,
+        links: typed ? [...links, typed] : links,
+      }));
+    if (!id) {
       setSaving(false);
-      setError(
-        `We couldn't save your answers. Please try again, or email us at ${CONTACT_EMAIL}. Keep this page open so you don't lose what you typed.`
+      return setError(
+        `We couldn't save your answers. Please try again, or email us at ${CONTACT_EMAIL}. What you typed is still here.`,
       );
     }
+    setSavedId(id);
+    const failures = await sendFiles(id);
+    if (failures.length === 0) return onBegin(id);
+    setSaving(false);
+    setError(
+      `Your answers are saved, but not every file was uploaded. ${failures.join(" ")} Try again, or remove the file to carry on without it.`,
+    );
   }
 
   const setCtx = (patch: Partial<BusinessContext>) =>
@@ -489,41 +615,71 @@ export function GetStarted({
 
           {stage === "links" && (
             <FormBlock>
-              <SectionLabel>Links (optional)</SectionLabel>
-              <div className="flex gap-2">
-                <div className="flex-1">
-                  <TextInput
-                    value={linkDraft}
-                    onChange={setLinkDraft}
-                    placeholder="yourcompany.com"
-                  />
-                </div>
-                <button
-                  onClick={addLink}
-                  aria-label="Add link"
-                  className="px-4 text-[13px] text-[var(--muted-fg)] transition-colors hover:text-[var(--foreground)]"
-                  style={{ border: "1px solid var(--border)" }}
-                >
-                  <Link2 className="h-4 w-4" />
-                </button>
-              </div>
-              {links.length > 0 && (
+              <SectionLabel>Files (optional)</SectionLabel>
+              <DropZone
+                onFiles={addFiles}
+                disabled={saving || files.length >= MAX_FILES}
+              />
+              {files.length > 0 && (
                 <div className="flex flex-col gap-1.5">
-                  {links.map((link, i) => (
+                  {files.map((f) => (
                     <Row
-                      key={`${link}-${i}`}
-                      label={link}
-                      onRemove={() =>
-                        setLinks((prev) =>
-                          prev.filter((_, index) => index !== i)
-                        )
+                      key={f.key}
+                      label={f.file.name}
+                      note={FILE_STATE[f.state]}
+                      onRemove={
+                        // Once it has been sent, it belongs to the session.
+                        saving || f.state === "done"
+                          ? undefined
+                          : () => dropFile(f)
                       }
                     />
                   ))}
                 </div>
               )}
+              {!savedId && (
+                <>
+                  <SectionLabel>Links (optional)</SectionLabel>
+                  <div className="flex gap-2">
+                    <div className="flex-1">
+                      <TextInput
+                        value={linkDraft}
+                        onChange={setLinkDraft}
+                        placeholder="yourcompany.com"
+                      />
+                    </div>
+                    <button
+                      onClick={addLink}
+                      aria-label="Add link"
+                      className="px-4 text-[13px] text-[var(--muted-fg)] transition-colors hover:text-[var(--foreground)]"
+                      style={{ border: "1px solid var(--border)" }}
+                    >
+                      <Link2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  {links.length > 0 && (
+                    <div className="flex flex-col gap-1.5">
+                      {links.map((link, i) => (
+                        <Row
+                          key={`${link}-${i}`}
+                          label={link}
+                          onRemove={() =>
+                            setLinks((prev) =>
+                              prev.filter((_, index) => index !== i),
+                            )
+                          }
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
               <PrimaryButton onClick={finish} disabled={saving}>
-                {saving ? "Saving…" : "Begin the interview"}
+                {!saving
+                  ? "Begin the interview"
+                  : files.some((f) => f.state !== "ready")
+                    ? "Sending your files…"
+                    : "Saving…"}
               </PrimaryButton>
             </FormBlock>
           )}
@@ -541,6 +697,17 @@ export function GetStarted({
               {error}
             </div>
           )}
+
+          {stage !== "track" && !saving && (
+            <p className="ml-11 text-[12px] leading-relaxed text-[var(--muted-fg)]">
+              {initial && "We kept your answers in this browser. "}
+              {initial?.stage === "links" &&
+                "Any files you chose need adding again. "}
+              <button onClick={onStartOver} className="underline">
+                Start over
+              </button>
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -550,7 +717,8 @@ export function GetStarted({
 function PrivacyNote() {
   return (
     <p className="text-[12.5px] leading-relaxed text-[var(--muted-fg)]">
-      We save your answers when you begin the interview.{" "}
+      Your answers stay in this browser until you begin the interview. Then we
+      save them.{" "}
       <Link href="/privacy" target="_blank" className="underline">
         How we use them
       </Link>
@@ -559,7 +727,77 @@ function PrivacyNote() {
   );
 }
 
-function Row({ label, onRemove }: { label: string; onRemove: () => void }) {
+const FILE_STATE: Record<PickedFile["state"], string> = {
+  ready: "",
+  uploading: "Uploading…",
+  reading: "Kyndred is reading it…",
+  done: "Uploaded",
+  failed: "Not uploaded",
+};
+
+/** Takes files by click, keyboard or drag. */
+function DropZone({
+  onFiles,
+  disabled,
+}: {
+  onFiles: (files: File[]) => void;
+  disabled: boolean;
+}) {
+  const [over, setOver] = useState(false);
+  return (
+    <label
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(!disabled);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        if (!disabled) onFiles([...e.dataTransfer.files]);
+      }}
+      className={`flex flex-col items-center gap-2 border border-dashed px-5 py-6 text-center transition-colors focus-within:border-[var(--border-active)] ${
+        over
+          ? "border-[var(--border-active)] bg-[rgba(54,123,192,0.08)]"
+          : "border-[var(--border)]"
+      } ${disabled ? "opacity-50" : "cursor-pointer hover:border-[var(--border-active)]"}`}
+    >
+      <Upload className="h-4 w-4 text-[var(--muted-fg)]" />
+      <span className="text-[13px] text-[var(--foreground)]">
+        Drop files here or click to choose
+      </span>
+      <span className="text-[12px] text-[var(--muted-fg)]">
+        PDF, Word, PowerPoint, Excel, images or text. Up to {MAX_FILES} files,
+        20 MB each.
+      </span>
+      <input
+        type="file"
+        multiple
+        disabled={disabled}
+        aria-label="Add files"
+        accept={Object.keys(FILE_TYPES)
+          .map((ext) => `.${ext}`)
+          .join(",")}
+        onChange={(e) => {
+          onFiles([...(e.target.files ?? [])]);
+          // So choosing the same file again still counts as a change.
+          e.target.value = "";
+        }}
+        className="sr-only"
+      />
+    </label>
+  );
+}
+
+function Row({
+  label,
+  note,
+  onRemove,
+}: {
+  label: string;
+  note?: string;
+  onRemove?: () => void;
+}) {
   return (
     <div
       className="flex items-center justify-between gap-3 px-3 py-2 text-[12.5px]"
@@ -568,14 +806,19 @@ function Row({ label, onRemove }: { label: string; onRemove: () => void }) {
         border: "1px solid var(--border)",
       }}
     >
-      <span className="truncate text-[var(--foreground)]">{label}</span>
-      <button
-        onClick={onRemove}
-        aria-label={`Remove ${label}`}
-        className="text-[var(--muted-fg)] transition-colors hover:text-[var(--foreground)]"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
+      <span className="min-w-0 flex-1 truncate text-[var(--foreground)]">
+        {label}
+      </span>
+      {note && <span className="shrink-0 text-[var(--muted-fg)]">{note}</span>}
+      {onRemove && (
+        <button
+          onClick={onRemove}
+          aria-label={`Remove ${label}`}
+          className="text-[var(--muted-fg)] transition-colors hover:text-[var(--foreground)]"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
     </div>
   );
 }

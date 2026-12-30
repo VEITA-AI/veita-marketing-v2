@@ -15,7 +15,7 @@ const UNAVAILABLE = `Kyndred isn't available right now. Your intake answers are 
 async function streamReply(
   sessionId: string,
   message: string,
-  onDelta: (full: string) => void
+  onDelta: (full: string) => void,
 ): Promise<void> {
   const response = await fetch("/api/chat", {
     method: "POST",
@@ -62,7 +62,29 @@ async function streamReply(
   throw new Error(UNAVAILABLE);
 }
 
-export function Interview({ sessionId }: { sessionId: string }) {
+/**
+ * The conversation so far. Empty for an interview that hasn't opened yet, and
+ * null when the session is gone.
+ */
+async function loadMessages(sessionId: string): Promise<ChatMessage[] | null> {
+  const res = await fetch("/api/session/resume", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionId }),
+  }).catch(() => null);
+  if (res?.status === 404) return null;
+  const data = await res?.json().catch(() => null);
+  if (!res?.ok || !data) throw new Error(UNAVAILABLE);
+  return data.messages;
+}
+
+export function Interview({
+  sessionId,
+  onStartOver,
+}: {
+  sessionId: string;
+  onStartOver: () => void;
+}) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -80,7 +102,7 @@ export function Interview({ sessionId }: { sessionId: string }) {
       setError(null);
       try {
         await streamReply(sessionId, text, (full) =>
-          setMessages([...shown, { role: "assistant", content: full }])
+          setMessages([...shown, { role: "assistant", content: full }]),
         );
       } catch (e) {
         // Nothing from a failed turn is saved, so take it off the screen and
@@ -92,14 +114,29 @@ export function Interview({ sessionId }: { sessionId: string }) {
         setThinking(false);
       }
     },
-    [sessionId]
+    [sessionId],
   );
+
+  /** Picks up the saved conversation, or opens it when there isn't one yet. */
+  const open = useCallback(async () => {
+    setThinking(true);
+    setError(null);
+    try {
+      const earlier = await loadMessages(sessionId);
+      if (!earlier) return onStartOver();
+      if (earlier.length === 0) return await exchange([], "");
+      setMessages(earlier);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setThinking(false);
+  }, [sessionId, exchange, onStartOver]);
 
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    exchange([], "");
-  }, [exchange]);
+    open();
+  }, [open]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({
@@ -144,10 +181,7 @@ export function Interview({ sessionId }: { sessionId: string }) {
             >
               {error}
               {!ready && (
-                <button
-                  onClick={() => exchange([], "")}
-                  className="ml-2 underline"
-                >
+                <button onClick={open} className="ml-2 underline">
                   Try again
                 </button>
               )}
@@ -160,7 +194,21 @@ export function Interview({ sessionId }: { sessionId: string }) {
         <div className="mx-auto max-w-3xl">
           <p className="mb-3 text-[12px] leading-relaxed text-[var(--muted-fg)]">
             Your conversation is saved after each reply. Close this page when
-            you&apos;re done, and the Veita team will follow up by email.
+            you&apos;re done, and the Veita team will follow up by email. You
+            can come back to it in this browser for 7 days.{" "}
+            <button
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Clear this conversation from this browser? The Veita team keeps what you've already sent.",
+                  )
+                )
+                  onStartOver();
+              }}
+              className="underline"
+            >
+              Clear it from this browser
+            </button>
           </p>
           <div className="flex items-end gap-2 border border-[var(--border)] bg-[var(--surface)] px-3 py-2 transition-colors focus-within:border-[var(--border-active)]">
             <textarea

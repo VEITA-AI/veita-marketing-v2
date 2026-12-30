@@ -288,6 +288,7 @@ function Transcript({ id, onClose }: { id: string; onClose: () => void }) {
               )}
 
               <Facts session={session} />
+              <Files session={session} />
 
               <div className="mt-8 flex flex-col gap-5 border-t border-[var(--rule-soft)] pt-7">
                 {session.messages.length === 0 && (
@@ -310,6 +311,52 @@ function Transcript({ id, onClose }: { id: string; onClose: () => void }) {
           )}
         </div>
       </aside>
+    </div>
+  );
+}
+
+/** Uploaded files, with the notes Kyndred worked from. */
+function Files({ session }: { session: Session }) {
+  if (!session.files?.length) return null;
+  return (
+    <div className="mt-6 border-t border-[var(--rule-soft)] pt-6">
+      <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--muted-fg)]">
+        Files
+      </div>
+      <ul className="mt-3 flex flex-col gap-3">
+        {session.files.map((f) => (
+          <li key={f.id} className="text-[13px] text-[var(--body-fg)]">
+            <a
+              href={`/api/admin/sessions/${session.id}/files/${f.id}`}
+              className="break-words underline"
+            >
+              {f.name}
+            </a>{" "}
+            <span className="text-[var(--muted-fg)]">
+              {f.size < 1024 * 1024
+                ? `${Math.ceil(f.size / 1024)} KB`
+                : `${(f.size / 1024 / 1024).toFixed(1)} MB`}
+            </span>
+            {f.notes ? (
+              <details className="mt-1">
+                <summary className="cursor-pointer text-[12px] text-[var(--muted-fg)]">
+                  Kyndred&apos;s notes
+                </summary>
+                <p className="mt-1.5 whitespace-pre-wrap leading-relaxed">
+                  {f.notes}
+                </p>
+              </details>
+            ) : (
+              <p className="mt-1 text-[12px] text-[var(--muted-fg)]">
+                Kyndred couldn&apos;t read this file.
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-[12px] text-[var(--muted-fg)]">
+        Files come from applicants and aren&apos;t scanned for viruses.
+      </p>
     </div>
   );
 }

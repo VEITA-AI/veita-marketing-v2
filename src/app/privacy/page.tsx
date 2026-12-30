@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 const SECTIONS = [
   {
     title: "What we collect",
-    body: "Your name, email address and company, the answers and links you give us, and your conversation with Kyndred. Nothing is saved until you select “Begin the interview”.",
+    body: "Your name, email address and company, the answers, files and links you give us, and your conversation with Kyndred. Until you select “Begin the interview”, your answers are kept only in your own browser. Your browser remembers your place for up to 7 days, and you can clear it at any time.",
   },
   {
     title: "How we use it",
@@ -22,7 +22,7 @@ const SECTIONS = [
   },
   {
     title: "Where it goes",
-    body: "Your answers are stored privately with Google Cloud. An AI provider, Google or Anthropic, processes your conversation so Kyndred can reply. Either may handle it outside Canada.",
+    body: "Your answers and files are stored privately with Google Cloud. An AI provider, Google or Anthropic, processes them and your conversation so Kyndred can read your files and reply. Either may handle it outside Canada.",
   },
 ];
 
