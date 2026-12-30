@@ -425,7 +425,7 @@ export function GetStarted({
 
           {stage === "stack" && (
             <FormBlock>
-              <SectionLabel>Current tech stack</SectionLabel>
+              <SectionLabel>Tools you use today</SectionLabel>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <Field label="Sales">
                   <TextInput
