@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { Reveal } from "@/components/site/Reveal";
+import { CONTACT_EMAIL } from "@/lib/site";
 import { Bleed, PageHero, SectionHead } from "@/components/site/Sections";
 
 export const metadata: Metadata = {
@@ -26,12 +27,12 @@ export default function ContactPage() {
         <SectionHead eyebrow="the other way" />
         <Reveal>
           <a
-            href="mailto:hello@veita.com"
+            href={`mailto:${CONTACT_EMAIL}`}
             className="group flex flex-col gap-3 py-7 transition-colors hover:bg-[rgba(54,123,192,0.05)] md:flex-row md:items-baseline md:justify-between md:gap-6 md:py-8"
             style={{ borderBottom: "1px solid var(--border)" }}
           >
             <span className="font-display text-[26px] md:text-[38px]">
-              hello@veita.com
+              {CONTACT_EMAIL}
             </span>
             <span
               className={`${MONO} shrink-0 text-[10.5px] transition-all group-hover:translate-x-1 md:text-[9.5px]`}

@@ -91,7 +91,10 @@ export function FormBlock({ children }: { children: React.ReactNode }) {
   return (
     <div
       className="ml-11 flex flex-col gap-4 p-5"
-      style={{ background: "var(--surface)", borderLeft: "2px solid var(--border-active)" }}
+      style={{
+        background: "var(--surface)",
+        borderLeft: "2px solid var(--border-active)",
+      }}
     >
       {children}
     </div>
@@ -116,8 +119,14 @@ export function Bubble({ msg }: { msg: ChatMessage }) {
           className="flex h-8 w-8 items-center justify-center font-display text-[15px]"
           style={
             isAgent
-              ? { background: "rgba(54, 123, 192, 0.14)", color: "var(--primary)" }
-              : { background: "rgba(232, 151, 92, 0.14)", color: "var(--ember)" }
+              ? {
+                  background: "rgba(54, 123, 192, 0.14)",
+                  color: "var(--primary)",
+                }
+              : {
+                  background: "rgba(232, 151, 92, 0.14)",
+                  color: "var(--ember)",
+                }
           }
         >
           {isAgent ? "K" : "Y"}
@@ -154,11 +163,17 @@ export function ChoiceCard({
     <button
       onClick={onClick}
       className="flex flex-col gap-2 p-5 text-left transition-colors hover:bg-[rgba(54,123,192,0.06)]"
-      style={{ background: "var(--surface)", border: "1px solid var(--border)" }}
+      style={{
+        background: "var(--surface)",
+        border: "1px solid var(--border)",
+      }}
     >
       <div
         className="flex h-8 w-8 items-center justify-center"
-        style={{ background: "rgba(54, 123, 192, 0.14)", color: "var(--primary)" }}
+        style={{
+          background: "rgba(54, 123, 192, 0.14)",
+          color: "var(--primary)",
+        }}
       >
         {icon}
       </div>

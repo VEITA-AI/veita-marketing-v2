@@ -62,12 +62,17 @@ export async function createSession(
   return session;
 }
 
+const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** Null when there is no such session. Throws when storage can't be reached. */
 export async function readSession(id: string): Promise<Session | null> {
+  if (!SESSION_ID.test(id)) return null;
   try {
     const [buf] = await file(id).download();
     return JSON.parse(buf.toString()) as Session;
-  } catch {
-    return null;
+  } catch (e) {
+    if ((e as { code?: unknown }).code === 404) return null;
+    throw e;
   }
 }
 
@@ -80,7 +85,7 @@ export async function appendMessages(
   messages: StoredMessage[]
 ): Promise<void> {
   const session = await readSession(id);
-  if (!session) return;
+  if (!session) throw new Error(`Session ${id} no longer exists.`);
   session.messages.push(...messages);
   session.updatedAt = new Date().toISOString();
   await file(id).save(JSON.stringify(session, null, 2), {

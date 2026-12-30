@@ -15,7 +15,8 @@ Kyndred, and the Origin / Transform doors.
 | `/origin` | The door for companies built from zero |
 | `/transform` | The door for established companies |
 | `/contact` | Email fallback to the onboarding agent |
-| `/start` | The onboarding agent — intake flow, live interview, dimension scores, founder profile |
+| `/start` | Intake form, then an interview with the onboarding agent. Shows a paused notice when either can't run |
+| `/privacy` | What intake collects and how it is used |
 | `/admin` | Passcode gate for founder sessions |
 
 ## Local development
@@ -27,8 +28,9 @@ npm run dev
 
 ## Environment
 
-Everything is optional — the site builds and renders without any of it, and the
-affected surfaces say what is missing rather than failing silently.
+The site builds and renders without any of it. `/start` needs both storage
+(`GOOGLE_CLOUD_PROJECT`) and an agent, and shows a paused notice with the contact
+address until it has them.
 
 | Variable | Used by | Notes |
 | --- | --- | --- |
@@ -39,6 +41,7 @@ affected surfaces say what is missing rather than failing silently.
 | `ANTHROPIC_API_KEY` | `/api/chat` | Claude path |
 | `CHAT_PROVIDER` | `/api/chat` | `gemini` \| `anthropic`; auto-selects otherwise |
 | `ADMIN_PASSCODE` | `/api/admin` | `/admin` reports it is unconfigured without this |
+| `INTAKE_ALERT_WEBHOOK` | `/api/session` | Slack incoming webhook. Posts the company name when someone completes intake |
 | `SESSIONS_BUCKET` | `/api/session`, `/api/chat` | Defaults to `veita-marketing-sessions` |
 
 ### The onboarding agent
@@ -71,10 +74,16 @@ generic failure.
 
 ### Founder sessions
 
-Every conversation is kept. `/start` opens a session the moment intake
-completes, and `/api/chat` appends each turn — the founder's message and
-Kyndred's reply — after the response has streamed, so recording never delays an
-answer.
+`/start` saves the intake answers before the interview opens. If they can't be
+saved, the applicant is told and stays on the form. `/api/chat` takes a session
+id and one message, reads the answers and history from the saved session, and
+saves each exchange before marking the reply finished. A failed turn is not saved
+and the applicant gets their words back.
+
+The limits on message length and number of messages are at the top of
+`src/app/api/chat/route.ts`. There is no per-visitor rate limit in the code, since
+a serverless function can't keep one reliably. Set one in the Vercel firewall for
+`/api/session`, `/api/chat` and `/api/admin`.
 
 Storage is a private Cloud Storage bucket, one JSON object per session under
 `sessions/{id}.json`, authenticated with the same ADC as the agent. Object
@@ -85,10 +94,6 @@ forced a permanent choice of database mode and region for no benefit here.
 
 The bucket holds names, emails and business plans, so it has uniform
 bucket-level access with **public access prevention enforced**.
-
-Persistence is optional in the same way everything else is: with no project
-configured, `/api/session` returns `{ id: null }` and the interview runs
-unrecorded rather than failing.
 
 `/admin` is the dashboard — passcode in, then the session list, and a transcript
 with the intake answers beside it. The passcode is exchanged for a signed,

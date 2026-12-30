@@ -14,7 +14,16 @@ export async function GET(
     return NextResponse.json({ error: "Not authorised." }, { status: 401 });
   }
   const { id } = await params;
-  const session = await readSession(id);
+  const session = await readSession(id).catch((e) => {
+    console.error("Could not read a founder session:", e);
+    return undefined;
+  });
+  if (session === undefined) {
+    return NextResponse.json(
+      { error: "Couldn't reach the session store." },
+      { status: 502 }
+    );
+  }
   if (!session) {
     return NextResponse.json({ error: "No such session." }, { status: 404 });
   }
