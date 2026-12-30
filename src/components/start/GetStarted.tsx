@@ -702,6 +702,7 @@ export function GetStarted({
             <p className="ml-11 text-[12px] leading-relaxed text-[var(--muted-fg)]">
               {initial && "We kept your answers in this browser. "}
               {initial?.stage === "links" &&
+                files.length === 0 &&
                 "Any files you chose need adding again. "}
               <button onClick={onStartOver} className="underline">
                 Start over
