@@ -181,7 +181,7 @@ export function GetStarted({
     if (!context.icp || !context.pricing_model)
       return setError("Please add your ideal customer and pricing model.");
     say(
-      `ICP: ${context.icp} · ${context.pricing_model}${context.acv ? ` · ACV ${context.acv}` : ""}`,
+      `Customer: ${context.icp} · Pricing: ${context.pricing_model}${context.acv ? ` · ${context.acv} a year` : ""}`,
       "Which tools do you use today? List the actual names. Skip any that don't apply.",
       "stack"
     );
@@ -193,14 +193,14 @@ export function GetStarted({
       s.sales && `Sales: ${s.sales}`,
       s.marketing && `Marketing: ${s.marketing}`,
       s.accounting && `Accounting: ${s.accounting}`,
-      s.development && `Dev: ${s.development}`,
+      s.development && `Product: ${s.development}`,
       s.support && `Support: ${s.support}`,
     ]
       .filter(Boolean)
       .join(" · ");
     say(
       summary || "No tools listed.",
-      "What is slow, expensive or manual today? And what would a good result look like in twelve months?",
+      "Now tell us where the problems are and what you'd like to change.",
       "challenges"
     );
   }
@@ -349,8 +349,8 @@ export function GetStarted({
                   onChange={setOneLiner}
                   placeholder={
                     track === "existing"
-                      ? "B2B logistics brokerage serving mid-market shippers in the Midwest."
-                      : "Real-time shipment visibility for mid-market 3PLs."
+                      ? "We arrange freight for mid-sized shippers."
+                      : "An app that shows small shippers where their freight is."
                   }
                 />
               </Field>
@@ -368,7 +368,7 @@ export function GetStarted({
                     placeholder="6"
                   />
                 </Field>
-                <Field label="Employees / FTEs">
+                <Field label="Employees">
                   <TextInput
                     value={context.employees ?? ""}
                     onChange={(v) => setCtx({ employees: v })}
@@ -379,14 +379,14 @@ export function GetStarted({
                   <TextInput
                     value={context.annual_revenue ?? ""}
                     onChange={(v) => setCtx({ annual_revenue: v })}
-                    placeholder="$4.5M ARR"
+                    placeholder="$4.5 million"
                   />
                 </Field>
                 <Field label="Profitability">
                   <TextInput
                     value={context.profitability ?? ""}
                     onChange={(v) => setCtx({ profitability: v })}
-                    placeholder="Breakeven / 12% net margin"
+                    placeholder="Breaking even, or 12% profit"
                   />
                 </Field>
               </div>
@@ -396,11 +396,11 @@ export function GetStarted({
 
           {stage === "commercial" && (
             <FormBlock>
-              <Field label="Ideal customer (ICP)">
+              <Field label="Ideal customer">
                 <TextInput
                   value={context.icp ?? ""}
                   onChange={(v) => setCtx({ icp: v })}
-                  placeholder="Mid-market 3PLs, $20–200M revenue, US-based"
+                  placeholder="Shipping companies with 20 to 200 staff"
                 />
               </Field>
               <div className="grid grid-cols-2 gap-3">
@@ -408,14 +408,14 @@ export function GetStarted({
                   <TextInput
                     value={context.pricing_model ?? ""}
                     onChange={(v) => setCtx({ pricing_model: v })}
-                    placeholder="Annual SaaS + usage"
+                    placeholder="Yearly subscription"
                   />
                 </Field>
-                <Field label="Typical ACV">
+                <Field label="Typical contract per year">
                   <TextInput
                     value={context.acv ?? ""}
                     onChange={(v) => setCtx({ acv: v })}
-                    placeholder="$48k"
+                    placeholder="$48,000"
                   />
                 </Field>
               </div>
@@ -469,18 +469,18 @@ export function GetStarted({
 
           {stage === "challenges" && (
             <FormBlock>
-              <Field label="Biggest operational challenges today">
+              <Field label="What is slow, expensive or manual today?">
                 <TextArea
                   value={context.challenges ?? ""}
                   onChange={(v) => setCtx({ challenges: v })}
-                  placeholder="Sales ops team spends 15 hrs/week on manual quote generation. Support backlog growing 20% MoM. No unified view of customer health."
+                  placeholder="We write quotes by hand, which takes 15 hours a week. Support requests are piling up."
                 />
               </Field>
-              <Field label="What does a good outcome look like in 12 months?">
+              <Field label="What would a good result look like in 12 months?">
                 <TextArea
                   value={context.goals ?? ""}
                   onChange={(v) => setCtx({ goals: v })}
-                  placeholder="Cut manual sales-ops time by 70%, deflect 40% of tier-1 support tickets, keep headcount flat while doubling revenue."
+                  placeholder="Cut quoting time in half and answer routine support requests without adding staff."
                 />
               </Field>
               <PrimaryButton onClick={submitChallenges}>Continue</PrimaryButton>

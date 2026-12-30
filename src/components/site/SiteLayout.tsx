@@ -182,14 +182,9 @@ export function SiteLayout({ children }: { children: React.ReactNode }) {
             style={{ ...META, borderTop: RULE_SOFT }}
           >
             <span>© 2026 Veita</span>
-            <span className="flex gap-5">
-              <Link href="/privacy" className="py-3 md:py-0">
-                Privacy
-              </Link>
-              <Link href="/admin" className="py-3 md:py-0">
-                Admin login
-              </Link>
-            </span>
+            <Link href="/admin" className="py-3 md:py-0">
+              Admin login
+            </Link>
           </div>
         </div>
       </footer>

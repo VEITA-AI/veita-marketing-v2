@@ -14,11 +14,11 @@ export const CTA_LABEL = "Start a conversation";
 export const CTA_HREF = "/start";
 
 /** The public contact address. Change it here and it changes everywhere. */
-export const CONTACT_EMAIL = "hello@veita.com";
+export const CONTACT_EMAIL = "hello@veita.ai";
 
 /** Used beneath every closing CTA headline. */
 export const AGENT_BLURB =
-  "Tell our onboarding agent about your plan or your business. It gets you and our team ready for a live discussion.";
+  "It's a live conversation with our onboarding agent — collaborative, in real time. Not a form, and not a screening gate.";
 
 export const FOOTER_BLURB =
   "One system, two doors. Origin for what's being built. Transform for what already runs.";
