@@ -42,6 +42,7 @@ type BusinessContext = {
   annual_revenue?: string;
   profitability?: string;
   icp?: string;
+  reaching_customers?: string;
   pricing_model?: string;
   acv?: string;
   tech_stack: Record<string, string>;
@@ -77,6 +78,21 @@ export type Draft = {
 
 const LINKS_PROMPT =
   "Add any files or links you'd like the team to see, such as a pitch deck, financials or your website. Kyndred reads your files before the interview, but can't open links.";
+
+/** The form's stages in order. Startups skip the ones about running a business. */
+const STAGES: Record<Track, Stage[]> = {
+  startup: ["track", "identity", "company", "commercial", "links"],
+  existing: [
+    "track",
+    "identity",
+    "company",
+    "operations",
+    "commercial",
+    "stack",
+    "challenges",
+    "links",
+  ],
+};
 
 /** Which of the visible steps each form stage belongs to. */
 const STAGE_STEP: Record<Stage, StepKey> = {
@@ -128,7 +144,7 @@ export function GetStarted({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (stage === "track") return;
+    if (!track) return;
     keep({
       draft: {
         stage,
@@ -179,6 +195,14 @@ export function GetStarted({
     setStage(next);
   }
 
+  /** Undoes the last answer, leaving what was typed in the fields. */
+  function goBack() {
+    if (!track) return;
+    setError(null);
+    setMessages((prev) => prev.slice(0, -2));
+    setStage(STAGES[track][STAGES[track].indexOf(stage) - 1]);
+  }
+
   function chooseTrack(next: Track) {
     setTrack(next);
     setMessages((prev) => [
@@ -216,7 +240,11 @@ export function GetStarted({
     if (!c || !o)
       return setError("Please add the name and a one-line description.");
     if (track === "startup") {
-      say(`${c}: ${o}`, LINKS_PROMPT, "links");
+      say(
+        `${c}: ${o}`,
+        "Who is it for, how would you reach your first customers, and what would you charge? A best guess is fine.",
+        "commercial",
+      );
     } else {
       say(
         `${c}: ${o}`,
@@ -235,16 +263,33 @@ export function GetStarted({
       return setError("Please fill in years, employees and revenue.");
     say(
       `${context.years_operating} yrs · ${context.employees} people · ${context.annual_revenue} revenue · ${context.profitability || "profitability not given"}`,
-      "Who is your ideal customer, how do you price, and what is a typical contract worth in a year?",
+      "Who is your ideal customer, how do they find you, how do you price, and what is a typical contract worth in a year?",
       "commercial",
     );
   }
 
   function submitCommercial() {
-    if (!context.icp || !context.pricing_model)
+    const {
+      icp,
+      reaching_customers: reaching,
+      pricing_model: price,
+      acv,
+    } = context;
+    if (track === "startup" && !icp)
+      return setError("Please add your ideal customer.");
+    if (track === "existing" && (!icp || !price))
       return setError("Please add your ideal customer and pricing model.");
+    const summary = [
+      `Customer: ${icp}`,
+      reaching && `Reaching them: ${reaching}`,
+      price && `Pricing: ${price}`,
+      track === "existing" && acv && `${acv} a year`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (track === "startup") return say(summary, LINKS_PROMPT, "links");
     say(
-      `Customer: ${context.icp} · Pricing: ${context.pricing_model}${context.acv ? ` · ${context.acv} a year` : ""}`,
+      summary,
       "Which tools do you use today? List the actual names. Skip any that don't apply.",
       "stack",
     );
@@ -359,6 +404,13 @@ export function GetStarted({
     const typed = raw ? parseLink(raw) : null;
     if (raw && !typed) return setError("That link doesn't look right.");
 
+    // Someone who went back and switched paths may have answers from the other.
+    const { icp, reaching_customers, pricing_model } = context;
+    const answers =
+      track === "startup"
+        ? { icp, reaching_customers, pricing_model, tech_stack: {} }
+        : context;
+
     setSaving(true);
     setError(null);
     // Saved once. A second try after a failed file goes straight to the files.
@@ -370,7 +422,7 @@ export function GetStarted({
         email: email.trim(),
         company: company.trim(),
         oneLiner: oneLiner.trim(),
-        context,
+        context: answers,
         links: typed ? [...links, typed] : links,
       }));
     if (!id) {
@@ -439,7 +491,7 @@ export function GetStarted({
           )}
 
           {stage === "identity" && (
-            <FormBlock>
+            <FormBlock onSubmit={submitIdentity}>
               <Field label="Your name">
                 <TextInput
                   value={name}
@@ -455,13 +507,13 @@ export function GetStarted({
                   type="email"
                 />
               </Field>
-              <PrimaryButton onClick={submitIdentity}>Continue</PrimaryButton>
+              <PrimaryButton>Continue</PrimaryButton>
               <PrivacyNote />
             </FormBlock>
           )}
 
           {stage === "company" && (
-            <FormBlock>
+            <FormBlock onSubmit={submitCompany}>
               <Field label={track === "existing" ? "Business" : "Company"}>
                 <TextInput
                   value={company}
@@ -480,12 +532,12 @@ export function GetStarted({
                   }
                 />
               </Field>
-              <PrimaryButton onClick={submitCompany}>Continue</PrimaryButton>
+              <PrimaryButton>Continue</PrimaryButton>
             </FormBlock>
           )}
 
           {stage === "operations" && (
-            <FormBlock>
+            <FormBlock onSubmit={submitOperations}>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Years operating">
                   <TextInput
@@ -508,7 +560,7 @@ export function GetStarted({
                     placeholder="$4.5 million"
                   />
                 </Field>
-                <Field label="Profitability">
+                <Field label="Profitability (optional)">
                   <TextInput
                     value={context.profitability ?? ""}
                     onChange={(v) => setCtx({ profitability: v })}
@@ -516,12 +568,12 @@ export function GetStarted({
                   />
                 </Field>
               </div>
-              <PrimaryButton onClick={submitOperations}>Continue</PrimaryButton>
+              <PrimaryButton>Continue</PrimaryButton>
             </FormBlock>
           )}
 
           {stage === "commercial" && (
-            <FormBlock>
+            <FormBlock onSubmit={submitCommercial}>
               <Field label="Ideal customer">
                 <TextInput
                   value={context.icp ?? ""}
@@ -529,29 +581,56 @@ export function GetStarted({
                   placeholder="Shipping companies with 20 to 200 staff"
                 />
               </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Pricing model">
+              <Field
+                label={
+                  track === "startup"
+                    ? "How would you reach your first customers? (optional)"
+                    : "How do customers find you today? (optional)"
+                }
+              >
+                <TextInput
+                  value={context.reaching_customers ?? ""}
+                  onChange={(v) => setCtx({ reaching_customers: v })}
+                  placeholder={
+                    track === "startup"
+                      ? "Shippers I already know, then a trade association"
+                      : "Referrals, trade shows and our website"
+                  }
+                />
+              </Field>
+              {track === "startup" ? (
+                <Field label="What would you charge? (optional)">
                   <TextInput
                     value={context.pricing_model ?? ""}
                     onChange={(v) => setCtx({ pricing_model: v })}
-                    placeholder="Yearly subscription"
+                    placeholder="$200 a month for each shipper"
                   />
                 </Field>
-                <Field label="Typical contract per year">
-                  <TextInput
-                    value={context.acv ?? ""}
-                    onChange={(v) => setCtx({ acv: v })}
-                    placeholder="$48,000"
-                  />
-                </Field>
-              </div>
-              <PrimaryButton onClick={submitCommercial}>Continue</PrimaryButton>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <Field label="Pricing model">
+                    <TextInput
+                      value={context.pricing_model ?? ""}
+                      onChange={(v) => setCtx({ pricing_model: v })}
+                      placeholder="Yearly subscription"
+                    />
+                  </Field>
+                  <Field label="Typical contract per year (optional)">
+                    <TextInput
+                      value={context.acv ?? ""}
+                      onChange={(v) => setCtx({ acv: v })}
+                      placeholder="$48,000"
+                    />
+                  </Field>
+                </div>
+              )}
+              <PrimaryButton>Continue</PrimaryButton>
             </FormBlock>
           )}
 
           {stage === "stack" && (
-            <FormBlock>
-              <SectionLabel>Tools you use today</SectionLabel>
+            <FormBlock onSubmit={submitStack}>
+              <SectionLabel>Tools you use today (all optional)</SectionLabel>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <Field label="Sales">
                   <TextInput
@@ -589,12 +668,12 @@ export function GetStarted({
                   />
                 </Field>
               </div>
-              <PrimaryButton onClick={submitStack}>Continue</PrimaryButton>
+              <PrimaryButton>Continue</PrimaryButton>
             </FormBlock>
           )}
 
           {stage === "challenges" && (
-            <FormBlock>
+            <FormBlock onSubmit={submitChallenges}>
               <Field label="What is slow, expensive or manual today?">
                 <TextArea
                   value={context.challenges ?? ""}
@@ -609,12 +688,12 @@ export function GetStarted({
                   placeholder="Cut quoting time in half and answer routine support requests without adding staff."
                 />
               </Field>
-              <PrimaryButton onClick={submitChallenges}>Continue</PrimaryButton>
+              <PrimaryButton>Continue</PrimaryButton>
             </FormBlock>
           )}
 
           {stage === "links" && (
-            <FormBlock>
+            <FormBlock onSubmit={finish}>
               <SectionLabel>Files (optional)</SectionLabel>
               <DropZone
                 onFiles={addFiles}
@@ -646,9 +725,11 @@ export function GetStarted({
                         value={linkDraft}
                         onChange={setLinkDraft}
                         placeholder="yourcompany.com"
+                        onEnter={addLink}
                       />
                     </div>
                     <button
+                      type="button"
                       onClick={addLink}
                       aria-label="Add link"
                       className="px-4 text-[13px] text-[var(--muted-fg)] transition-colors hover:text-[var(--foreground)]"
@@ -674,7 +755,7 @@ export function GetStarted({
                   )}
                 </>
               )}
-              <PrimaryButton onClick={finish} disabled={saving}>
+              <PrimaryButton disabled={saving}>
                 {!saving
                   ? "Begin the interview"
                   : files.some((f) => f.state !== "ready")
@@ -704,6 +785,11 @@ export function GetStarted({
               {initial?.stage === "links" &&
                 files.length === 0 &&
                 "Any files you chose need adding again. "}
+              {!savedId && (
+                <button onClick={goBack} className="mr-4 underline">
+                  Back
+                </button>
+              )}
               <button onClick={onStartOver} className="underline">
                 Start over
               </button>
@@ -813,6 +899,7 @@ function Row({
       {note && <span className="shrink-0 text-[var(--muted-fg)]">{note}</span>}
       {onRemove && (
         <button
+          type="button"
           onClick={onRemove}
           aria-label={`Remove ${label}`}
           className="text-[var(--muted-fg)] transition-colors hover:text-[var(--foreground)]"
