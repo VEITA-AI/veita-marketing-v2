@@ -24,6 +24,11 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+
+  /** The brief PDFs read their fonts from disk, so they ship with the code. */
+  outputFileTracingIncludes: {
+    "/api/**": ["./src/brief/fonts/*.ttf"],
+  },
 };
 
 export default nextConfig;

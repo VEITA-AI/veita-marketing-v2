@@ -15,7 +15,8 @@ Kyndred, and the Origin / Transform doors.
 | `/origin` | The door for companies built from zero |
 | `/transform` | The door for established companies |
 | `/contact` | Email fallback to the onboarding agent |
-| `/start` | The onboarding agent — intake flow, live interview, dimension scores, founder profile |
+| `/start` | Intake form, then an interview with the onboarding agent. Shows a paused notice when either can't run |
+| `/privacy` | What intake collects and how it is used |
 | `/admin` | Passcode gate for founder sessions |
 
 ## Local development
@@ -27,18 +28,24 @@ npm run dev
 
 ## Environment
 
-Everything is optional — the site builds and renders without any of it, and the
-affected surfaces say what is missing rather than failing silently.
+The site builds and renders without any of it. `/start` needs both storage
+(`GOOGLE_CLOUD_PROJECT`) and an agent, and shows a paused notice with the contact
+address until it has them.
 
 | Variable | Used by | Notes |
 | --- | --- | --- |
-| `GOOGLE_CLOUD_PROJECT` | `/api/chat` | Vertex AI via ADC — no key. Preferred. |
+| `GOOGLE_CLOUD_PROJECT` | storage, agent | Vertex AI and Cloud Storage. No key. Preferred. |
+| `GCP_PROJECT_NUMBER` | storage, agent | With the next three, signs in to Google from Vercel without a key |
+| `GCP_SERVICE_ACCOUNT_EMAIL` | storage, agent | The account the site acts as |
+| `GCP_WORKLOAD_IDENTITY_POOL_ID` | storage, agent | |
+| `GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID` | storage, agent | |
 | `GOOGLE_CLOUD_LOCATION` | `/api/chat` | Defaults to `global` |
 | `GEMINI_MODEL` | `/api/chat` | Defaults to `gemini-3.7-flash` |
 | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | `/api/chat` | Gemini Developer API, if key auth is available |
 | `ANTHROPIC_API_KEY` | `/api/chat` | Claude path |
 | `CHAT_PROVIDER` | `/api/chat` | `gemini` \| `anthropic`; auto-selects otherwise |
 | `ADMIN_PASSCODE` | `/api/admin` | `/admin` reports it is unconfigured without this |
+| `INTAKE_ALERT_WEBHOOK` | `/api/session` | Slack incoming webhook. Posts the company name when someone completes intake |
 | `SESSIONS_BUCKET` | `/api/session`, `/api/chat` | Defaults to `veita-marketing-sessions` |
 
 ### The onboarding agent
@@ -52,7 +59,8 @@ Anthropic key.
 with Application Default Credentials**: set `GOOGLE_CLOUD_PROJECT`, supply no
 key, and the SDK authenticates through `google-auth-library` — the metadata
 server in GCP, `GOOGLE_APPLICATION_CREDENTIALS`, or a local
-`gcloud auth application-default login`. `.env.local` is already set up for
+`gcloud auth application-default login`. On Vercel, set the four `GCP_*` variables
+and the site signs in with Vercel's own identity (`src/lib/google.ts`). `.env.local` is already set up for
 this; it is gitignored.
 
 Model availability was probed directly against the project rather than assumed:
@@ -71,10 +79,16 @@ generic failure.
 
 ### Founder sessions
 
-Every conversation is kept. `/start` opens a session the moment intake
-completes, and `/api/chat` appends each turn — the founder's message and
-Kyndred's reply — after the response has streamed, so recording never delays an
-answer.
+`/start` saves the intake answers before the interview opens. If they can't be
+saved, the applicant is told and stays on the form. `/api/chat` takes a session
+id and one message, reads the answers and history from the saved session, and
+saves each exchange before marking the reply finished. A failed turn is not saved
+and the applicant gets their words back.
+
+The limits on message length and number of messages are at the top of
+`src/app/api/chat/route.ts`. There is no per-visitor rate limit in the code, since
+a serverless function can't keep one reliably. Set one in the Vercel firewall for
+`/api/session`, `/api/chat` and `/api/admin`.
 
 Storage is a private Cloud Storage bucket, one JSON object per session under
 `sessions/{id}.json`, authenticated with the same ADC as the agent. Object
@@ -83,12 +97,42 @@ is a document, the only queries are "list" and "read one", and the whole archive
 can be downloaded or handed to Saga without an export step. Firestore would have
 forced a permanent choice of database mode and region for no benefit here.
 
-The bucket holds names, emails and business plans, so it has uniform
-bucket-level access with **public access prevention enforced**.
+### Uploaded files
 
-Persistence is optional in the same way everything else is: with no project
-configured, `/api/session` returns `{ id: null }` and the interview runs
-unrecorded rather than failing.
+The browser sends each file straight to the bucket through a one-off resumable
+upload address, because Vercel refuses request bodies over 4.5 MB. Files are kept
+at `uploads/{sessionId}/{fileId}`. `/api/files/complete` then checks the real size
+and content, adds the file to the session, and has the agent read it once and write
+notes. The interview uses the notes. A file the agent can't read is still kept.
+
+The types and limits are in `src/lib/intake-files.ts`. Files are not scanned for
+viruses. To delete someone's data, delete `sessions/{id}.json` and everything
+under `uploads/{id}/` and `briefs/{id}/`.
+
+### Briefs
+
+`src/brief/` writes two PDFs from the form, the file notes and the interview. The
+applicant can create a two-page starting brief once Kyndred has given its recap,
+or when messages are running low. The team creates its own brief, up to four
+pages, from `/admin`. Applicants can never fetch the team brief.
+
+- `content.ts` lists the sections and the longest text each can hold.
+- `write.ts` has the agent's instructions. Figures the applicant never gave are
+  dropped.
+- `pdf.tsx` is the layout. Its fonts are in `src/brief/fonts/`.
+
+The words are kept at `briefs/{sessionId}/founder.json` and `team.json`, and the
+PDF is made from them on each download. The page knows the recap has happened by
+the phrase in `src/lib/interview.ts`, which Kyndred is told to use.
+
+### Coming back later
+
+The browser keeps the unsent form, then the session id, in `localStorage` for
+seven days (`src/components/start/saved.ts`). The id is all it takes to read and
+continue that conversation, so it is never put in a URL.
+
+The bucket holds names, emails, business plans and uploaded files, so it has uniform
+bucket-level access with **public access prevention enforced**.
 
 `/admin` is the dashboard — passcode in, then the session list, and a transcript
 with the intake answers beside it. The passcode is exchanged for a signed,

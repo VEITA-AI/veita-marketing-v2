@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { ChatMessage } from "./data";
 
 /** Label + control pair used throughout the intake forms. */
@@ -28,15 +29,23 @@ export function TextInput({
   onChange,
   placeholder,
   type = "text",
+  onEnter,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   type?: string;
+  /** What Enter does here, when it shouldn't send the whole step. */
+  onEnter?: () => void;
 }) {
   return (
     <input
       type={type}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || !onEnter) return;
+        e.preventDefault();
+        onEnter();
+      }}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
@@ -65,18 +74,17 @@ export function TextArea({
   );
 }
 
+/** Sends the step it sits in. */
 export function PrimaryButton({
   children,
-  onClick,
   disabled,
 }: {
   children: React.ReactNode;
-  onClick: () => void;
   disabled?: boolean;
 }) {
   return (
     <button
-      onClick={onClick}
+      type="submit"
       disabled={disabled}
       className="self-start px-5 py-2.5 font-mono text-[10.5px] uppercase tracking-[0.16em] transition-opacity hover:opacity-90 disabled:opacity-40"
       style={{ background: "var(--ember)", color: "var(--navy-deep)" }}
@@ -86,15 +94,41 @@ export function PrimaryButton({
   );
 }
 
-/** The bordered block each intake step renders its fields into. */
-export function FormBlock({ children }: { children: React.ReactNode }) {
+/**
+ * The bordered block each intake step renders its fields into. Enter sends the
+ * step, like the button. With a mouse and keyboard the first field is ready to
+ * type in. On a phone that would open the keyboard over the question.
+ */
+export function FormBlock({
+  children,
+  onSubmit,
+}: {
+  children: React.ReactNode;
+  onSubmit: () => void;
+}) {
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (window.matchMedia("(pointer: fine)").matches)
+      ref.current
+        ?.querySelector<HTMLElement>("input:not([type=file]), textarea")
+        ?.focus({ preventScroll: true });
+  }, []);
   return (
-    <div
+    <form
+      ref={ref}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
       className="ml-11 flex flex-col gap-4 p-5"
-      style={{ background: "var(--surface)", borderLeft: "2px solid var(--border-active)" }}
+      style={{
+        background: "var(--surface)",
+        borderLeft: "2px solid var(--border-active)",
+      }}
     >
       {children}
-    </div>
+    </form>
   );
 }
 
@@ -116,8 +150,14 @@ export function Bubble({ msg }: { msg: ChatMessage }) {
           className="flex h-8 w-8 items-center justify-center font-display text-[15px]"
           style={
             isAgent
-              ? { background: "rgba(54, 123, 192, 0.14)", color: "var(--primary)" }
-              : { background: "rgba(232, 151, 92, 0.14)", color: "var(--ember)" }
+              ? {
+                  background: "rgba(54, 123, 192, 0.14)",
+                  color: "var(--primary)",
+                }
+              : {
+                  background: "rgba(232, 151, 92, 0.14)",
+                  color: "var(--ember)",
+                }
           }
         >
           {isAgent ? "K" : "Y"}
@@ -154,11 +194,17 @@ export function ChoiceCard({
     <button
       onClick={onClick}
       className="flex flex-col gap-2 p-5 text-left transition-colors hover:bg-[rgba(54,123,192,0.06)]"
-      style={{ background: "var(--surface)", border: "1px solid var(--border)" }}
+      style={{
+        background: "var(--surface)",
+        border: "1px solid var(--border)",
+      }}
     >
       <div
         className="flex h-8 w-8 items-center justify-center"
-        style={{ background: "rgba(54, 123, 192, 0.14)", color: "var(--primary)" }}
+        style={{
+          background: "rgba(54, 123, 192, 0.14)",
+          color: "var(--primary)",
+        }}
       >
         {icon}
       </div>
