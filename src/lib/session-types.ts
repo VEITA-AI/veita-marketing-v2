@@ -35,6 +35,14 @@ export type Session = {
   messages: StoredMessage[];
 };
 
+/** A written brief. Kept apart from the session, so writing one can't clash with a reply. */
+export type StoredBrief = {
+  at: string;
+  /** How many messages it was written from. More since means it is behind. */
+  messages: number;
+  content: unknown;
+};
+
 export type SessionSummary = Pick<
   Session,
   "id" | "createdAt" | "updatedAt" | "name" | "email" | "company" | "track"

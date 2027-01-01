@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { downloadHeaders } from "@/lib/download";
 import {
   ADMIN_COOKIE,
   readSession,
@@ -28,14 +29,7 @@ export async function GET(
       return NextResponse.json({ error: "No such file." }, { status: 404 });
     return new Response(
       Readable.toWeb(file.createReadStream()) as ReadableStream,
-      {
-        headers: {
-          "Content-Type": "application/octet-stream",
-          "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(entry.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
-          "Cache-Control": "private, no-store",
-          "X-Content-Type-Options": "nosniff",
-        },
-      }
+      { headers: downloadHeaders(entry.name, "application/octet-stream") }
     );
   } catch (e) {
     console.error("Could not download an uploaded file:", e);

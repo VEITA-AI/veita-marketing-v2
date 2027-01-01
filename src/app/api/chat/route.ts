@@ -1,5 +1,11 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
+import { intakeAnswers } from "@/lib/intake-answers";
+import {
+  MAX_APPLICANT_TURNS,
+  RECAP_PHRASE,
+  WRAP_UP_TURNS,
+} from "@/lib/interview";
 import {
   CLAUDE_MODEL,
   GEMINI_MODEL,
@@ -25,10 +31,6 @@ export const runtime = "nodejs";
 
 /** Longest single message, in characters. */
 const MAX_MESSAGE_CHARS = 4000;
-/** Most messages one applicant can send in an interview. */
-const MAX_APPLICANT_TURNS = 40;
-/** With this many left, the agent recaps, so nobody is cut off mid-topic. */
-const WRAP_UP_TURNS = 5;
 
 const UNAVAILABLE = `Kyndred isn't available right now. Your intake answers are saved. You can try again, or email us at ${CONTACT_EMAIL}.`;
 
@@ -48,7 +50,7 @@ How you work:
 - Files they uploaded were read once, and what you have is notes on them. Use the notes and don't ask for what they already cover. Notes can miss things, so check a detail with the person before you rely on it. If a file couldn't be read, say so and ask what it shows.
 - Do not describe or judge the person's character or personality.
 - Do not promise anything on Veita's behalf, including terms, equity, timing or acceptance.
-- When you have covered these, finish the interview. Say you have what you need, then recap what you understood: the business, who the customers are, how it reaches them, how it makes money, and what is still open. Ask them to correct anything that is wrong. Don't add advice or promises to the recap.
+- When you have covered these, finish the interview. Say you have what you need, then recap what you understood: the business, who the customers are, how it reaches them, how it makes money, and what is still open. Always introduce the recap with the exact words "Here's ${RECAP_PHRASE}." and never use those words before then. Ask them to correct anything that is wrong, and say that they can then create their starting brief with the button under the conversation. Don't add advice or promises to the recap.
 - If they correct something, repeat the corrected point and thank them. After the recap, answer what they ask but don't start new topics.
 - Write in plain words and short paragraphs. No flattery, no slogans, no bullet lists.
 
@@ -58,39 +60,6 @@ const OPENING_INSTRUCTION =
   "Open the interview. Greet this person by first name, mention what they told you about their business, and ask one opening question about it.";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
-
-/** Renders the saved intake answers as the context the agent opens with. */
-function intakeBriefing(session: Session): string {
-  const lines = [
-    `Track: ${session.track === "existing" ? "Existing business (Transform)" : "New company (Origin)"}`,
-    session.name && `Name: ${session.name}`,
-    session.company && `Company: ${session.company}`,
-    session.oneLiner && `One-line description: ${session.oneLiner}`,
-    session.links.length &&
-      `Links given (you cannot open these): ${session.links.join(", ")}`,
-  ].filter(Boolean);
-
-  for (const [key, value] of Object.entries(session.context ?? {})) {
-    if (!value) continue;
-    if (typeof value === "object") {
-      const entries = Object.entries(value as Record<string, string>)
-        .filter(([, v]) => v)
-        .map(([k, v]) => `${k}: ${v}`);
-      if (entries.length) lines.push(`${key}: ${entries.join("; ")}`);
-    } else {
-      lines.push(`${key}: ${String(value)}`);
-    }
-  }
-
-  for (const f of session.files ?? [])
-    lines.push(
-      f.notes
-        ? `\nNotes on the uploaded file "${f.name}":\n${f.notes}`
-        : `\nUploaded file "${f.name}": saved for the Veita team, but it could not be read for you.`
-    );
-
-  return `What the applicant wrote during intake:\n${lines.join("\n")}`;
-}
 
 const fail = (error: string, status: number) =>
   NextResponse.json({ error }, { status });
@@ -146,7 +115,7 @@ export async function POST(request: Request) {
     turns >= MAX_APPLICANT_TURNS - WRAP_UP_TURNS
       ? "\n\nThe interview is almost out of messages. If you haven't given the recap yet, give it now instead of asking another question."
       : "";
-  const system = `${SYSTEM_PROMPT}\n\n${intakeBriefing(session)}${wrapUp}`;
+  const system = `${SYSTEM_PROMPT}\n\n${intakeAnswers(session)}${wrapUp}`;
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({

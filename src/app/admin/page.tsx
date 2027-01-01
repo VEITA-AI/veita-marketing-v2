@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { VeitaLogo } from "@/components/site/VeitaLogo";
-import type { Session, SessionSummary } from "@/lib/session-types";
+import type { Session, SessionSummary, StoredBrief } from "@/lib/session-types";
 
 export default function AdminPage() {
   const [authed, setAuthed] = useState(false);
@@ -201,7 +201,7 @@ function SessionTable({
                 >
                   {h}
                 </th>
-              )
+              ),
             )}
           </tr>
         </thead>
@@ -236,14 +236,24 @@ function SessionTable({
   );
 }
 
+type BriefInfo = Pick<StoredBrief, "at" | "messages"> | null;
+
 function Transcript({ id, onClose }: { id: string; onClose: () => void }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [briefs, setBriefs] = useState<Record<"founder" | "team", BriefInfo>>({
+    founder: null,
+    team: null,
+  });
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch(`/api/admin/sessions/${id}`)
       .then((r) => r.json())
-      .then((d) => (d.error ? setError(d.error) : setSession(d.session)))
+      .then((d) => {
+        if (d.error) return setError(d.error);
+        setSession(d.session);
+        setBriefs(d.briefs);
+      })
       .catch(() => setError("Couldn't load that session."));
   }, [id]);
 
@@ -288,6 +298,12 @@ function Transcript({ id, onClose }: { id: string; onClose: () => void }) {
               )}
 
               <Facts session={session} />
+              <Briefs
+                session={session}
+                founder={briefs.founder}
+                team={briefs.team}
+                onTeam={(team) => setBriefs((b) => ({ ...b, team }))}
+              />
               <Files session={session} />
 
               <div className="mt-8 flex flex-col gap-5 border-t border-[var(--rule-soft)] pt-7">
@@ -299,7 +315,9 @@ function Transcript({ id, onClose }: { id: string; onClose: () => void }) {
                 {session.messages.map((m, i) => (
                   <div key={i}>
                     <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--muted-fg)]">
-                      {m.role === "user" ? session.name || "Founder" : "Kyndred"}
+                      {m.role === "user"
+                        ? session.name || "Founder"
+                        : "Kyndred"}
                     </div>
                     <p className="mt-1.5 whitespace-pre-wrap text-[14px] leading-relaxed text-[var(--body-fg)]">
                       {m.content}
@@ -311,6 +329,113 @@ function Transcript({ id, onClose }: { id: string; onClose: () => void }) {
           )}
         </div>
       </aside>
+    </div>
+  );
+}
+
+/** The applicant's own brief and the team's, as PDFs. */
+function Briefs({
+  session,
+  founder,
+  team,
+  onTeam,
+}: {
+  session: Session;
+  founder: BriefInfo;
+  team: BriefInfo;
+  onTeam: (brief: BriefInfo) => void;
+}) {
+  const [writing, setWriting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const base = `/api/admin/sessions/${session.id}/briefs`;
+  const behind = team && team.messages < session.messages.length;
+
+  async function create() {
+    setWriting(true);
+    setError(null);
+    try {
+      const res = await fetch(`${base}/team`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      onTeam(data);
+    } catch (e) {
+      setError(
+        (e instanceof TypeError ? "" : (e as Error).message) ||
+          "Couldn't create the brief. Please try again.",
+      );
+    } finally {
+      setWriting(false);
+    }
+  }
+
+  const written = (brief: NonNullable<BriefInfo>) => (
+    <span className="text-[var(--muted-fg)]">
+      {new Date(brief.at).toLocaleString()}
+    </span>
+  );
+
+  return (
+    <div className="mt-6 border-t border-[var(--rule-soft)] pt-6">
+      <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--muted-fg)]">
+        Briefs
+      </div>
+      <div className="mt-3 flex flex-col gap-3 text-[13px] text-[var(--body-fg)]">
+        <div>
+          {team && (
+            <p>
+              <a href={`${base}/team`} className="underline">
+                Team brief
+              </a>{" "}
+              {written(team)}
+            </p>
+          )}
+          {behind && (
+            <p className="mt-1 text-[12px] text-[var(--muted-fg)]">
+              The conversation has continued since this was written.
+            </p>
+          )}
+          <button
+            onClick={create}
+            disabled={writing}
+            className={
+              team
+                ? "mt-1 text-[12px] underline disabled:opacity-60"
+                : "h-9 px-4 font-mono text-[10.5px] uppercase tracking-[0.16em] disabled:opacity-60"
+            }
+            style={
+              team
+                ? undefined
+                : { background: "var(--ember)", color: "var(--navy-deep)" }
+            }
+          >
+            {writing
+              ? "Writing the brief…"
+              : team
+                ? "Write it again"
+                : "Create team brief"}
+          </button>
+          {error && (
+            <p className="mt-1.5 text-[12px]" style={{ color: "#ff8a94" }}>
+              {error}
+            </p>
+          )}
+          <p className="mt-1.5 text-[12px] text-[var(--muted-fg)]">
+            For the Veita team only. It takes a minute or two to write.
+          </p>
+        </div>
+        {founder ? (
+          <p>
+            <a href={`${base}/founder`} className="underline">
+              Applicant&apos;s starting brief
+            </a>{" "}
+            {written(founder)}
+          </p>
+        ) : (
+          <p className="text-[12px] text-[var(--muted-fg)]">
+            The applicant hasn&apos;t created their starting brief.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

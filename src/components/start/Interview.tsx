@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
+import { briefReady } from "@/lib/interview";
 import { CONTACT_EMAIL } from "@/lib/site";
 import type { ChatMessage } from "./data";
+import { StartingBrief } from "./StartingBrief";
 import { Bubble } from "./ui";
 
 const UNAVAILABLE = `Kyndred isn't available right now. Your intake answers are saved. You can try again, or email us at ${CONTACT_EMAIL}.`;
@@ -154,6 +156,9 @@ export function Interview({
     exchange(messages, text);
   }
 
+  // Shown once a reply is complete. A later reply leaves it where it is.
+  const showBrief = briefReady(thinking ? messages.slice(0, -1) : messages);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div
@@ -168,6 +173,13 @@ export function Interview({
             <div className="pl-12 text-[12px] text-[var(--muted-fg)]">
               Kyndred is thinking…
             </div>
+          )}
+          {showBrief && (
+            <StartingBrief
+              sessionId={sessionId}
+              messageCount={messages.length}
+              busy={thinking}
+            />
           )}
           {error && (
             <div

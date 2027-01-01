@@ -14,7 +14,7 @@ const SECTIONS = [
   },
   {
     title: "How we use it",
-    body: "To prepare for a live discussion with you and to follow up by email. Kyndred is an AI agent. It asks questions and does not decide who joins Veita. Our team does that, after talking with you.",
+    body: "To prepare for a live discussion with you and to follow up by email. Kyndred is an AI agent. It asks questions and writes two summaries from what you share: a starting brief for you, if you ask for one, and a brief for our team. It does not decide who joins Veita. Our team does that, after talking with you.",
   },
   {
     title: "Who sees it",

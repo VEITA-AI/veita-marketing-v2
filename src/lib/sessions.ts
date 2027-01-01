@@ -5,6 +5,7 @@ import { googleCredentials, googleProject } from "./google";
 import type {
   Session,
   SessionSummary,
+  StoredBrief,
   StoredFile,
   StoredMessage,
 } from "./session-types";
@@ -130,6 +131,35 @@ async function updateFiles(
   session.files = change(session.files ?? []);
   session.updatedAt = new Date().toISOString();
   await file(id).save(JSON.stringify(session, null, 2), {
+    contentType: "application/json",
+    resumable: false,
+  });
+}
+
+const briefFile = (id: string, kind: "founder" | "team") =>
+  storage().bucket(BUCKET).file(`briefs/${id}/${kind}.json`);
+
+/** Null when it hasn't been written yet. */
+export async function readBrief(
+  id: string,
+  kind: "founder" | "team"
+): Promise<StoredBrief | null> {
+  if (!SESSION_ID.test(id)) return null;
+  try {
+    const [buf] = await briefFile(id, kind).download();
+    return JSON.parse(buf.toString()) as StoredBrief;
+  } catch (e) {
+    if ((e as { code?: unknown }).code === 404) return null;
+    throw e;
+  }
+}
+
+export async function saveBrief(
+  id: string,
+  kind: "founder" | "team",
+  brief: StoredBrief
+): Promise<void> {
+  await briefFile(id, kind).save(JSON.stringify(brief, null, 2), {
     contentType: "application/json",
     resumable: false,
   });

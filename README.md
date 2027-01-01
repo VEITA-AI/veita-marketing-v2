@@ -107,7 +107,23 @@ notes. The interview uses the notes. A file the agent can't read is still kept.
 
 The types and limits are in `src/lib/intake-files.ts`. Files are not scanned for
 viruses. To delete someone's data, delete `sessions/{id}.json` and everything
-under `uploads/{id}/`.
+under `uploads/{id}/` and `briefs/{id}/`.
+
+### Briefs
+
+`src/brief/` writes two PDFs from the form, the file notes and the interview. The
+applicant can create a two-page starting brief once Kyndred has given its recap,
+or when messages are running low. The team creates its own brief, up to four
+pages, from `/admin`. Applicants can never fetch the team brief.
+
+- `content.ts` lists the sections and the longest text each can hold.
+- `write.ts` has the agent's instructions. Figures the applicant never gave are
+  dropped.
+- `pdf.tsx` is the layout. Its fonts are in `src/brief/fonts/`.
+
+The words are kept at `briefs/{sessionId}/founder.json` and `team.json`, and the
+PDF is made from them on each download. The page knows the recap has happened by
+the phrase in `src/lib/interview.ts`, which Kyndred is told to use.
 
 ### Coming back later
 
